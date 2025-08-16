@@ -2,82 +2,86 @@ package simulator
 
 import (
 	"fmt"
-	"sort"
+	"lem-in/helpers"
 )
 
-type Ant struct {
-	id       int
-	path     []string
-	pos      int  // -1 = waiting at start
-	finished bool
+// assignAntsToPaths distributes ants to paths minimizing total steps
+func assignAntsToPaths(ants int, paths []helpers.Path) []helpers.Route {
+	routes := make([]helpers.Route, len(paths))
+	antsLeft := ants
+	for i := range paths {
+		routes[i] = helpers.Route{Path: paths[i], Ants: 0}
+	}
+
+	for antsLeft > 0 {
+		bestIdx := -1
+		bestTime := 1 << 30
+		for i, r := range routes {
+			time := r.Path.Len + r.Ants
+			if time < bestTime {
+				bestTime = time
+				bestIdx = i
+			}
+		}
+		routes[bestIdx].Ants++
+		antsLeft--
+	}
+
+	return routes
 }
 
-func Simulate(paths [][]string, antCount int) {
-	ants := []*Ant{}
-	occupied := make(map[string]bool)
-	finishedCount := 0
-	antID := 1
+func Simulate(ants int, paths []helpers.Path) [][]string {
+	routes := assignAntsToPaths(ants, paths)
 
-	for finishedCount < antCount {
-		var moves []string
+	type ant struct {
+		id    int
+		route int
+		pos   int
+	}
 
-		// Move existing ants forward
-		for _, ant := range ants {
-			if ant.finished {
-				continue
+	activeAnts := []ant{}
+	antsFinished := 0
+	nextAntID := 1
+	var rounds [][]string
+
+	for antsFinished < ants {
+		newActiveAnts := []ant{}
+		movesThisRound := []string{}
+
+		// Move ants forward
+		for _, a := range activeAnts {
+			a.pos++
+			if a.pos == routes[a.route].Path.Len {
+				antsFinished++
+			} else {
+				movesThisRound = append(movesThisRound, fmt.Sprintf("L%d-%s", a.id, routes[a.route].Path.Rooms[a.pos]))
+				newActiveAnts = append(newActiveAnts, a)
 			}
-			next := ant.pos + 1
-			if next >= len(ant.path) {
-				ant.finished = true
-				finishedCount++
-				if ant.pos >= 0 && ant.pos < len(ant.path)-1 {
-					delete(occupied, ant.path[ant.pos])
+		}
+		activeAnts = newActiveAnts
+
+		// Add new ants if possible
+		for i := range routes {
+			route := &routes[i]
+			startOccupied := false
+			for _, a := range activeAnts {
+				if a.route == i && a.pos == 1 {
+					startOccupied = true
+					break
 				}
-				continue
 			}
-			nextRoom := ant.path[next]
-			endRoom := ant.path[len(ant.path)-1]
-
-			if nextRoom != endRoom && occupied[nextRoom] {
-				continue // can't move
-			}
-
-			if ant.pos >= 0 && ant.pos < len(ant.path)-1 {
-				delete(occupied, ant.path[ant.pos])
-			}
-			ant.pos = next
-			if nextRoom != endRoom {
-				occupied[nextRoom] = true
-			}
-			moves = append(moves, fmt.Sprintf("L%d-%s", ant.id, nextRoom))
-		}
-
-		// Add new ants at start if possible
-		for i := 0; antID <= antCount && i < len(paths); i++ {
-			path := paths[i]
-			firstStep := path[1]
-			if !occupied[firstStep] {
-				ant := &Ant{id: antID, path: path, pos: 1}
-				ants = append(ants, ant)
-				occupied[firstStep] = true
-				moves = append(moves, fmt.Sprintf("L%d-%s", antID, firstStep))
-				antID++
+			if route.Ants > 0 && !startOccupied && nextAntID <= ants {
+				movesThisRound = append(movesThisRound, fmt.Sprintf("L%d-%s", nextAntID, route.Path.Rooms[1]))
+				activeAnts = append(activeAnts, ant{id: nextAntID, route: i, pos: 1})
+				route.Ants--
+				nextAntID++
 			}
 		}
 
-		// Print moves
-		if len(moves) > 0 {
-			sort.Slice(moves, func(i, j int) bool { return moves[i] < moves[j] })
-			fmt.Println(joinMoves(moves))
+		if len(movesThisRound) > 0 {
+			rounds = append(rounds, movesThisRound)
 		}
 	}
-}
 
-func joinMoves(moves []string) string {
-	return fmt.Sprint(moves[0], func() string {
-		if len(moves) == 1 {
-			return ""
-		}
-		return " " + joinMoves(moves[1:])
-	}())
+	return rounds
 }

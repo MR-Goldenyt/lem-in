@@ -1,24 +1,19 @@
 package helpers
 
-import (
-	"strconv"
-	"strings"
-)
+import "strings"
 
-// Validates room name doesn't start with L or #
 func IsValidRoomName(name string) bool {
-	return !strings.HasPrefix(name, "L") && !strings.HasPrefix(name, "#")
+	return name != "" && !strings.HasPrefix(name, "L") && !strings.HasPrefix(name, "#")
 }
 
-// Parses coordinates safely
-func ParseCoordinates(xStr, yStr string) (int, int, error) {
-	x, err := strconv.Atoi(xStr)
-	if err != nil {
-		return 0, 0, err
-	}
-	y, err := strconv.Atoi(yStr)
-	if err != nil {
-		return 0, 0, err
-	}
-	return x, y, nil
+func (fg *FlowGraph) AddEdge(u, v, cap int) {
+    fe := Edge{To: v, Rev: len(fg.G[v]), Cap: cap}
+    be := Edge{To: u, Rev: len(fg.G[u]), Cap: 0}
+    fg.G[u] = append(fg.G[u], fe)
+    fg.G[v] = append(fg.G[v], be)
+}
+
+func NewFlowGraph(n int) *FlowGraph {
+    g := make([][]Edge, n)
+    return &FlowGraph{G: g}
 }

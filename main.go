@@ -4,69 +4,73 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	"lem-in/parser"
 	"lem-in/pathfinder"
-	"lem-in/simulator"
 )
 
 func main() {
+	start := time.Now()
 	if len(os.Args) != 2 {
-		fmt.Println("Usage: go run . <input_file>")
+		fmt.Println("ERROR: invalid data format, missing file argument")
 		return
 	}
+	path := os.Args[1]
 
-	filename := os.Args[1]
-	file, err := os.Open(filename)
+	f, err := os.Open(path)
 	if err != nil {
-		fmt.Printf("ERROR: could not open file: %v\n", err)
+		fmt.Println("ERROR: invalid data format, cannot open file")
 		return
 	}
-	defer file.Close()
+	defer f.Close()
 
-	var lines []string
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
-	}
-	if err := scanner.Err(); err != nil {
-		fmt.Printf("ERROR: reading input: %v\n", err)
-		return
-	}
-
-	farm, err := parser.ParseInput(lines)
+	lines, err := readAllLines(f)
 	if err != nil {
-		fmt.Println("ERROR: invalid data format")
+		fmt.Println("ERROR: invalid data format, read failure")
 		return
 	}
 
-	// Print original input (must match spec)
-	for _, line := range lines {
-		fmt.Println(line)
-	}
-
-	// Find and prepare paths
-	raw := pathfinder.FindPaths(farm)
-	if len(raw) == 0 {
-		fmt.Println("ERROR: no valid path found")
+	im, perr := parser.ParseMap(lines)
+	if perr != nil {
+		fmt.Println(perr.Error())
 		return
 	}
 
-	// Convert paths from []*Room to []string with exact room names
-	paths := make([][]string, len(raw))
-	for i, p := range raw {
-		for _, r := range p {
-			paths[i] = append(paths[i], r.Name)
-		}
+	// Echo original input exactly
+	for _, ln := range lines {
+		fmt.Println(ln)
 	}
-
-	// // Debug print to check paths
-	// fmt.Println()
-	// for i, p := range paths {
-	// 	fmt.Printf("Path %d: %v\n", i+1, p)
-	// }
-
 	fmt.Println()
 
-	simulator.Simulate(paths, farm.AntCount)
+	moves, serr := pathfinder.Solve(im)
+	if serr != nil {
+		fmt.Println(serr.Error())
+		return
+	}
+
+	if len(moves) == 0 {
+		return
+	}
+
+	for _, tokens := range moves {
+		if len(tokens) == 0 {
+			continue
+		}
+		fmt.Println(strings.Join(tokens, " "))
+	}
+	elapsed := time.Since(start).Seconds()
+	fmt.Printf("Execution took %.3fs\n", elapsed)
+}
+
+func readAllLines(f *os.File) ([]string, error) {
+	sc := bufio.NewScanner(f)
+	buf := make([]byte, 0, 1024*1024)
+	sc.Buffer(buf, 1024*1024)
+	var lines []string
+	for sc.Scan() {
+		lines = append(lines, sc.Text())
+	}
+	return lines, sc.Err()
 }

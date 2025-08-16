@@ -1,106 +1,154 @@
 package pathfinder
 
 import (
+	"fmt"
 	"sort"
 
 	"lem-in/helpers"
+	"lem-in/parser"
+	"lem-in/simulator"
 )
 
-// Public: Find all shortest non-overlapping paths using BFS
-func FindPaths(farm *helpers.Farm) [][]*helpers.Room {
-	allPaths := bfs(farm)
-	return filterCompatiblePaths(allPaths)
+func newFlowGraph(n int) *helpers.FlowGraph {
+	g := make([][]helpers.Edge, n)
+	return &helpers.FlowGraph{G: g}
 }
 
-// Public: Choose the best set of paths based on number of ants and path lengths
-func SelectOptimalPaths(allPaths [][]*helpers.Room, antCount int) [][]*helpers.Room {
-	// Simple greedy approach: use as many compatible paths as possible
-	return filterCompatiblePaths(allPaths)
+func addEdge(fg *helpers.FlowGraph, u, v, cap int) {
+	fe := helpers.Edge{To: v, Rev: len(fg.G[v]), Cap: cap}
+	be := helpers.Edge{To: u, Rev: len(fg.G[u]), Cap: 0}
+	fg.G[u] = append(fg.G[u], fe)
+	fg.G[v] = append(fg.G[v], be)
 }
 
-// Performs BFS to find multiple shortest paths from start to end
-func bfs(farm *helpers.Farm) [][]*helpers.Room {
-	var paths [][]*helpers.Room
+func bfsAugment(fg *helpers.FlowGraph, s, t int) ([]int, []int) {
+	n := len(fg.G)
+	prevN := make([]int, n)
+	prevE := make([]int, n)
+	for i := 0; i < n; i++ {
+		prevN[i] = -1
+		prevE[i] = -1
+	}
+	q := []int{s}
+	prevN[s] = s
 
-	queue := [][]*helpers.Room{{farm.Start}}
+	for h := 0; h < len(q); h++ {
+		u := q[h]
+		for ei, e := range fg.G[u] {
+			if e.Cap > 0 && prevN[e.To] == -1 {
+				prevN[e.To] = u
+				prevE[e.To] = ei
+				if e.To == t {
+					return prevN, prevE
+				}
+				q = append(q, e.To)
+			}
+		}
+	}
+	return nil, nil
+}
 
-	for len(queue) > 0 {
-		path := queue[0]
-		queue = queue[1:]
-		last := path[len(path)-1]
+func compressNodeSeqToRooms(seq []int, idIn, idOut map[string]int) helpers.Path {
+	rev := make(map[int]string)
+	for name, id := range idIn {
+		rev[id] = name
+	}
+	for name, id := range idOut {
+		rev[id] = name
+	}
 
-		if last == farm.End {
-			paths = append(paths, clonePath(path))
+	rooms := make([]string, 0, len(seq))
+	var last string
+	for _, nid := range seq {
+		name, ok := rev[nid]
+		if !ok {
 			continue
 		}
+		if name == last {
+			continue
+		}
+		last = name
+		rooms = append(rooms, name)
+	}
+	return helpers.Path{Rooms: rooms, Len: len(rooms)}
+}
 
-		for _, neighbor := range last.Links {
-			if contains(path, neighbor) || neighbor == farm.Start {
-				continue
-			}
-			newPath := append(clonePath(path), neighbor)
-			queue = append(queue, newPath)
+// Solve finds all paths and simulates ant moves
+func Solve(im *parser.InputMap) ([][]string, error) {
+	if im == nil {
+		return nil, fmt.Errorf("ERROR: invalid data format")
+	}
+
+	idIn := make(map[string]int)
+	idOut := make(map[string]int)
+	n := 0
+	for r := range im.Rooms {
+		idIn[r] = n
+		n++
+		idOut[r] = n
+		n++
+	}
+
+	fg := newFlowGraph(n)
+
+	for r := range im.Rooms {
+		capacity := 1
+		if r == im.Start || r == im.End {
+			capacity = 1000000 // large capacity for start and end
+		}
+		addEdge(fg, idIn[r], idOut[r], capacity)
+	}
+
+	for r, links := range im.Adj {
+		for t := range links {
+			addEdge(fg, idOut[r], idIn[t], 1)
 		}
 	}
 
-	return paths
-}
+	startIn, ok1 := idIn[im.Start]
+	endOut, ok2 := idOut[im.End]
+	if !ok1 || !ok2 {
+		return nil, fmt.Errorf("ERROR: invalid data format, start or end missing")
+	}
 
-// Clones a path to avoid mutation
-func clonePath(path []*helpers.Room) []*helpers.Room {
-	newPath := make([]*helpers.Room, len(path))
-	copy(newPath, path)
-	return newPath
-}
+	paths := []helpers.Path{}
 
-// Checks if a path contains a given room
-func contains(path []*helpers.Room, room *helpers.Room) bool {
-	for _, r := range path {
-		if r == room {
-			return true
+	for {
+		prevN, prevE := bfsAugment(fg, startIn, endOut)
+		if prevN == nil {
+			break
 		}
-	}
-	return false
-}
+		var seq []int
+		cur := endOut
+		for cur != startIn {
+			seq = append(seq, cur)
+			pn := prevN[cur]
+			ei := prevE[cur]
+			edge := &fg.G[pn][ei]
+			edge.Cap--
+			edge.Flow++
+			back := &fg.G[cur][edge.Rev]
+			back.Cap++
+			back.Flow--
 
-// Returns true if two paths share a room (excluding start/end)
-func hasConflict(p1, p2 []*helpers.Room) bool {
-	seen := make(map[string]bool)
-	for i := 1; i < len(p1)-1; i++ {
-		seen[p1[i].Name] = true
-	}
-	for i := 1; i < len(p2)-1; i++ {
-		if seen[p2[i].Name] {
-			return true
+			cur = pn
 		}
+		seq = append(seq, startIn)
+		for i, j := 0, len(seq)-1; i < j; i, j = i+1, j-1 {
+			seq[i], seq[j] = seq[j], seq[i]
+		}
+		p := compressNodeSeqToRooms(seq, idIn, idOut)
+		paths = append(paths, p)
 	}
-	return false
-}
 
-// Filters out paths that conflict with each other
-func filterCompatiblePaths(allPaths [][]*helpers.Room) [][]*helpers.Room {
-	sort.Slice(allPaths, func(i, j int) bool {
-		return len(allPaths[i]) < len(allPaths[j])
+	if len(paths) == 0 {
+		return nil, nil
+	}
+
+	sort.Slice(paths, func(i, j int) bool {
+		return paths[i].Len < paths[j].Len
 	})
 
-	var result [][]*helpers.Room
-	occupied := make(map[string]bool)
-
-	for _, path := range allPaths {
-		conflict := false
-		for _, room := range path[1 : len(path)-1] {
-			if occupied[room.Name] {
-				conflict = true
-				break
-			}
-		}
-		if conflict {
-			continue
-		}
-		for _, room := range path[1 : len(path)-1] {
-			occupied[room.Name] = true
-		}
-		result = append(result, path)
-	}
-	return result
+	moves := simulator.Simulate(im.Ants, paths)
+	return moves, nil
 }
