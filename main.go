@@ -11,6 +11,8 @@ import (
 	"lem-in/pathfinder"
 )
 
+const MaxAntsHard = 2_000_000
+
 func main() {
 	start := time.Now()
 	if len(os.Args) != 2 {
@@ -35,6 +37,15 @@ func main() {
 	im, perr := parser.ParseMap(lines)
 	if perr != nil {
 		fmt.Println(perr.Error())
+		return
+	}
+
+	if im.Ants < 1 {
+		fmt.Println("ERROR: invalid data format, invalid number of ants")
+		return
+	}
+	if im.Ants > MaxAntsHard {
+		fmt.Printf("ERROR: invalid data format, too many ants (>%d)\n", MaxAntsHard)
 		return
 	}
 
