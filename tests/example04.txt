@@ -1,10 +1,6 @@
-200
-
-
-
-
+9
 ##start
-richard 3 6
+richard 0 6
 gilfoyle 6 3
 erlich 9 6
 dinish 6 9

@@ -29,15 +29,15 @@ func ParseMap(lines []string) (*InputMap, error) {
 
 	// ---- Ants line ----
 
-	validatedLines := []string{}
+	// validatedLines := []string{}
 
-	for _, line := range lines{
-		if line != ""{
-			validatedLines = append(validatedLines, line)
-		}
-	}
-	// noLines := strings.Split(lines, "\n")
-	lines = validatedLines
+	// for _, line := range lines{
+	// 	if line != ""{
+	// 		validatedLines = append(validatedLines, line)
+	// 	}
+	// }
+	// lines = validatedLines
+	
 	antsLine := strings.TrimSpace(lines[0])
 	ants, err := strconv.Atoi(antsLine)
 	if err != nil || ants <= 0 {
